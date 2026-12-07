@@ -104,6 +104,34 @@ Store the SDK key you copied as an environment variable named
 [environment variables](https://dashboard.convex.dev/deployment/settings/environment-variables)
 page or via `npx convex env set LAUNCHDARKLY_SDK_KEY sdk-***` from the CLI.
 
+Then pass it to the component as a component environment variable in
+`convex/convex.config.ts`:
+
+```typescript
+// convex/convex.config.ts
+import { defineApp } from "convex/server";
+import { v } from "convex/values";
+import launchdarkly from "@convex-dev/launchdarkly/convex.config.js";
+
+const app = defineApp({
+  env: {
+    LAUNCHDARKLY_SDK_KEY: v.string(),
+  },
+});
+
+app.use(launchdarkly, {
+  env: {
+    LAUNCHDARKLY_SDK_KEY: app.env.LAUNCHDARKLY_SDK_KEY,
+  },
+});
+
+export default app;
+```
+
+See
+[passing environment variables to components](https://docs.convex.dev/production/environment-variables#component-env-vars)
+for how component env vars work.
+
 You can now configure the LaunchDarkly integration. On the
 [Integrations page](https://app.launchdarkly.com/settings/integrations/convex/new)
 of the LaunchDarkly dashboard, search for Convex and click "Add Integration".
@@ -191,16 +219,24 @@ component configuration for each environment.
 ```typescript
 // convex/convex.config.js
 import { defineApp } from "convex/server";
+import { v } from "convex/values";
 import launchdarkly from "@convex-dev/launchdarkly/convex.config.js";
 
-const app = defineApp();
+const app = defineApp({
+  env: {
+    LAUNCHDARKLY_SDK_KEY_FIRST: v.string(),
+    LAUNCHDARKLY_SDK_KEY_SECOND: v.string(),
+  },
+});
 
 app.use(launchdarkly, {
   name: "first",
+  env: { LAUNCHDARKLY_SDK_KEY: app.env.LAUNCHDARKLY_SDK_KEY_FIRST },
 });
 
 app.use(launchdarkly, {
   name: "second",
+  env: { LAUNCHDARKLY_SDK_KEY: app.env.LAUNCHDARKLY_SDK_KEY_SECOND },
 });
 
 export default app;
@@ -232,6 +268,11 @@ npx convex run --component=second tokens:generate
 
 Also, store the appropriate SDK keys in your Convex deployment for each
 LaunchDarkly environment:
+
+```bash
+npx convex env set LAUNCHDARKLY_SDK_KEY_FIRST sdk-***
+npx convex env set LAUNCHDARKLY_SDK_KEY_SECOND sdk-***
+```
 
 These secrets can be plugged into seperate integration configurations in
 LaunchDarkly.

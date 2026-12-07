@@ -9,6 +9,7 @@ import {
   storeEventsHandler as storeEvents,
 } from "./events.js";
 import { sendEvents } from "../sdk/EventProcessor.js";
+import { internal } from "./_generated/api.js";
 
 vi.mock("../sdk/EventProcessor.js", async (importOriginal) => {
   const original =
@@ -321,5 +322,76 @@ describe("events", () => {
       expect(updatedScheduledSystemJob).not.toBeNull();
       expect(updatedScheduledSystemJob!.state.kind).toBe("pending");
     });
+  });
+});
+
+describe("LAUNCHDARKLY_SDK_KEY component env", () => {
+  const payloads = [JSON.stringify({ event: "test-event" })];
+  let warn: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.clearAllMocks();
+    vi.stubEnv("LAUNCHDARKLY_SDK_KEY", "");
+    warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  async function storeAndProcess(sdkKey: string | undefined) {
+    const t = convexTest(schema, modules);
+    await t.run((ctx) =>
+      storeEvents(ctx, { ...(sdkKey ? { sdkKey } : {}), payloads }),
+    );
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    return t;
+  }
+
+  const deprecationWarning = expect.stringContaining(
+    "Set LAUNCHDARKLY_SDK_KEY as component env",
+  );
+
+  test("sends events with the component env when the client sends no key", async () => {
+    vi.stubEnv("LAUNCHDARKLY_SDK_KEY", "env-key");
+    await storeAndProcess(undefined);
+    expect(sendEvents).toBeCalledWith(expect.anything(), "env-key", {});
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  test("prefers the component env over the forwarded key", async () => {
+    vi.stubEnv("LAUNCHDARKLY_SDK_KEY", "env-key");
+    await storeAndProcess("client-key");
+    expect(sendEvents).toBeCalledWith(expect.anything(), "env-key", {});
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  test("falls back to the forwarded key with a warning", async () => {
+    await storeAndProcess("client-key");
+    expect(sendEvents).toBeCalledWith(expect.anything(), "client-key", {});
+    expect(warn).toHaveBeenCalledWith(deprecationWarning);
+  });
+
+  test("keeps events when no key is set anywhere", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const t = await storeAndProcess(undefined);
+    expect(sendEvents).not.toHaveBeenCalled();
+    await t.run(async (ctx) => {
+      expect(await ctx.db.query("events").collect()).toHaveLength(1);
+    });
+  });
+
+  test("old scheduled jobs that carry a key still run", async () => {
+    // Jobs scheduled by older versions always include `sdkKey`.
+    vi.stubEnv("LAUNCHDARKLY_SDK_KEY", "env-key");
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("events", { payload: payloads[0] });
+    });
+    await t.action(internal.events.processEvents, { sdkKey: "old-key" });
+    expect(sendEvents).toBeCalledWith(expect.anything(), "env-key", {});
   });
 });
