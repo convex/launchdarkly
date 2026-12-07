@@ -37,7 +37,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             privateAttributes?: Array<string>;
           };
           payloads: Array<string>;
-          sdkKey: string;
+          sdkKey?: string;
         },
         null,
         Name

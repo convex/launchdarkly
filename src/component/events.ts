@@ -5,6 +5,7 @@ import {
   internalQuery,
   mutation,
   type MutationCtx,
+  env,
 } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
 import {
@@ -30,7 +31,8 @@ const eventsOptions = v.optional(
 );
 
 const storeEventsArgs = v.object({
-  sdkKey: v.string(),
+  // Deprecated: use LAUNCHDARKLY_SDK_KEY env var.
+  sdkKey: v.optional(v.string()),
   payloads: v.array(v.string()),
   options: eventsOptions,
 });
@@ -81,7 +83,7 @@ const handleScheduleProcessing = async (
     options,
     runImmediately = false,
   }: {
-    sdkKey: string;
+    sdkKey?: string;
     runImmediately?: boolean;
     options?: EventProcessorOptions;
   },
@@ -132,7 +134,7 @@ const handleScheduleProcessing = async (
   const jobId = await ctx.scheduler.runAfter(
     runAfterSeconds * 1000,
     internal.events.processEvents,
-    { sdkKey, options },
+    { ...(sdkKey ? { sdkKey } : {}), options },
   );
 
   await ctx.db.insert("eventSchedule", { jobId });
@@ -140,7 +142,8 @@ const handleScheduleProcessing = async (
 
 export const processEvents = internalAction({
   args: {
-    sdkKey: v.string(),
+    // Deprecated: use LAUNCHDARKLY_SDK_KEY env var.
+    sdkKey: v.optional(v.string()),
     options: eventsOptions,
   },
   handler: async (ctx, { sdkKey, options }) => {
@@ -156,7 +159,7 @@ export const processEvents = internalAction({
 
     await sendEvents(
       events,
-      sdkKey,
+      resolveSdkKey(sdkKey),
       pick(options, ["allAttributesPrivate", "privateAttributes", "eventsUri"]),
     );
 
@@ -167,7 +170,7 @@ export const processEvents = internalAction({
     });
 
     await ctx.runMutation(internal.events.rescheduleProcessing, {
-      sdkKey,
+      ...(sdkKey ? { sdkKey } : {}),
       options,
     });
   },
@@ -175,7 +178,8 @@ export const processEvents = internalAction({
 
 export const rescheduleProcessing = internalMutation({
   args: {
-    sdkKey: v.string(),
+    // Deprecated: use LAUNCHDARKLY_SDK_KEY env var.
+    sdkKey: v.optional(v.string()),
     options: eventsOptions,
   },
   handler: async (ctx, args) => {
@@ -189,6 +193,26 @@ export const rescheduleProcessing = internalMutation({
     return handleScheduleProcessing(ctx, { ...args, runImmediately: true });
   },
 });
+
+const ENV_HINT =
+  "app.use(launchdarkly, { env: { LAUNCHDARKLY_SDK_KEY: app.env.LAUNCHDARKLY_SDK_KEY } }) in convex/convex.config.ts";
+
+// Prefer the component's LAUNCHDARKLY_SDK_KEY env var. Fall back to the
+// deprecated key forwarded by the client.
+function resolveSdkKey(forwarded: string | undefined): string {
+  if (env.LAUNCHDARKLY_SDK_KEY) {
+    return env.LAUNCHDARKLY_SDK_KEY;
+  }
+  if (forwarded) {
+    console.warn(
+      `[launchdarkly] Using the SDK key passed by the LaunchDarkly client, which is deprecated. Set LAUNCHDARKLY_SDK_KEY as component env instead: ${ENV_HINT}`,
+    );
+    return forwarded;
+  }
+  throw new Error(
+    `LAUNCHDARKLY_SDK_KEY is not set. Pass it as component env: ${ENV_HINT}`,
+  );
+}
 
 export const getOldestEvents = internalQuery({
   args: { count: v.number() },
