@@ -63,7 +63,7 @@
     "@vitejs/plugin-react": "^5.1.0",
     "@vitest/coverage-v8": "^2.1.1",
     "chokidar-cli": "3.0.0",
-    "convex": "1.46.0",
+    "convex": "1.48.0",
     "convex-test": "0.0.62",
     "eslint": "^9.38.0",
     "eslint-plugin-react-hooks": "^7.0.1",
