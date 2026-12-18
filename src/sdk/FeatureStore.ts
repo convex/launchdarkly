@@ -6,8 +6,7 @@ import type {
   LDFeatureStoreKindData,
   LDLogger,
 } from "@launchdarkly/js-server-sdk-common";
-import { noop } from "@launchdarkly/js-server-sdk-common";
-import serialization from "@launchdarkly/js-server-sdk-common/dist/store/serialization";
+import { noop, reviveFullPayload } from "@launchdarkly/js-server-sdk-common";
 import { type RunQueryCtx } from "../component/types.js";
 import type { ComponentApi } from "../component/_generated/component.js";
 
@@ -163,12 +162,7 @@ const deserialize = (
     throw new Error(`Item is null`);
   }
 
-  const deserialize =
-    kindKey === "flags"
-      ? // @ts-expect-error Using internals
-        serialization.deserializeFlag
-      : // @ts-expect-error Using internals
-        serialization.deserializeSegment;
-
-  return deserialize(item);
+  // Revive a single stored item with the SDK's flag or segment processing.
+  const payload = reviveFullPayload({ [kindKey]: { item: JSON.parse(item) } });
+  return payload[kindKey].item;
 };
