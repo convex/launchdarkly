@@ -23,8 +23,16 @@ export class EventProcessor {
   ) {}
 
   sendEvent(inputEvent: object) {
+    // Persist the public context shape, independent of SDK private field names.
+    const event =
+      "context" in inputEvent && inputEvent.context instanceof Context
+        ? {
+            ...inputEvent,
+            context: { context: Context.toLDContext(inputEvent.context) },
+          }
+        : inputEvent;
     return this.ctx.runMutation(this.eventStore.storeEvents, {
-      payloads: [JSON.stringify(inputEvent)],
+      payloads: [JSON.stringify(event)],
       sdkKey: this.sdkKey,
       options: this.options,
     });
@@ -65,8 +73,6 @@ export const sendEvents = async (
   const ldOptions: LDOptions = {
     ...createOptions(logger),
     sendEvents: true,
-    // We will flush manually at the end, so make this value really high.
-    flushInterval: 5,
     // Not sure what to make this number, but it should be greater
     // Then the number of events to account for any extra events,
     // like debug events.
@@ -79,17 +85,21 @@ export const sendEvents = async (
     platform,
     ldOptions,
     createCallbacks(console),
+    { disableBackgroundEventFlush: true },
   );
 
   // @ts-expect-error Accessing internals
-  const eventProcessor = client.eventProcessor;
+  const eventProcessor = client._eventProcessor;
 
   for (const event of events) {
     const e = JSON.parse(event.payload);
     if (e.context) {
-      const originalContext = e.context;
-      e.context = Context.fromLDContext(originalContext);
-      e.context.context = originalContext.context;
+      // Earlier versions stored multi-kind contexts in the SDK's contexts map.
+      e.context = Context.fromLDContext(
+        e.context.isMulti
+          ? { kind: "multi", ...e.context.contexts }
+          : e.context.context,
+      );
     }
     eventProcessor.sendEvent(e);
   }

@@ -208,6 +208,7 @@ describe("events", () => {
     expect(sendEvents).toHaveBeenCalledOnce();
     expect(sendEvents).toBeCalledWith(events, "test-sdk-key", {});
 
+    const processedAt = Date.now();
     await t.run(async (ctx) => {
       const newEvents = await ctx.db.query("events").collect();
       expect(newEvents.length).toEqual(0);
@@ -217,7 +218,7 @@ describe("events", () => {
       const scheduledSystemJob = await ctx.db.system.get("_scheduled_functions", scheduledJob!.jobId);
       expect(scheduledSystemJob).not.toBeNull();
       expect(scheduledSystemJob!.state.kind).toBe("success");
-      expect(scheduledSystemJob?.scheduledTime).toBe(Date.now());
+      expect(scheduledSystemJob?.scheduledTime).toBe(processedAt);
     });
   });
 
@@ -244,6 +245,7 @@ describe("events", () => {
       );
     }
 
+    const processedAt = Date.now();
     await t.run(async (ctx) => {
       const newEvents = await ctx.db.query("events").collect();
       expect(newEvents.length).toEqual(0);
@@ -253,7 +255,7 @@ describe("events", () => {
       const scheduledSystemJob = await ctx.db.system.get("_scheduled_functions", scheduledJob!.jobId);
       expect(scheduledSystemJob).not.toBeNull();
       expect(scheduledSystemJob!.state.kind).toBe("success");
-      expect(scheduledSystemJob?.scheduledTime).toBe(Date.now());
+      expect(scheduledSystemJob?.scheduledTime).toBe(processedAt);
     });
   });
 

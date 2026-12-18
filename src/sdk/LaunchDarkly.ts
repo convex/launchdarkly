@@ -78,7 +78,7 @@ class LDClient extends LDClientImpl {
       validateEventProcessorOptions(options);
       const eventProcessor = new EventProcessor(events, ctx, sdkKey, options);
       // @ts-expect-error We are setting the eventProcessor directly here.
-      this.eventProcessor = eventProcessor;
+      this._eventProcessor = eventProcessor;
     }
   }
 }
@@ -92,9 +92,9 @@ export const createOptions = (logger: LDLogger): LDOptions => ({
   // will attempt to call `setTimeout`, which is not supported by the
   // Convex JavaScript runtime.
   updateProcessor: (_a, _b, initSuccessHandler) => {
-    initSuccessHandler();
     return {
-      start: () => {},
+      // Wait until the SDK has installed its ready callback.
+      start: initSuccessHandler,
       stop: () => {},
       close: () => {},
     };
